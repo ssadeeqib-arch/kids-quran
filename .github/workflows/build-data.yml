@@ -1,0 +1,31 @@
+name: Build Tajweed text and verse timings
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Only these surah numbers (comma separated). Leave empty for all."
+        required: false
+        default: ""
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        run: |
+          for i in 1 2 3; do sudo apt-get update && sudo apt-get install -y ffmpeg && break; sleep 10; done
+      - name: Build data
+        env:
+          ONLY: ${{ github.event.inputs.only }}
+        run: python3 tools/build_data.py
+      - name: Commit results
+        run: |
+          git config user.name "kids-quran-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -m "Update Tajweed text and verse timings"
+          git pull --rebase origin main || true
+          git push

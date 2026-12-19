@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="google" content="notranslate">
+<meta name="theme-color" content="#2b1f6b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Quran Kids">
+<title>Quran for Kids</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="notranslate">
+
+<div id="app">
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"></div>
+      <div>
+        <h1>Quran for Kids</h1>
+        <p>Listen, repeat and learn</p>
+      </div>
+    </div>
+    <div id="installBox" hidden><button id="installBtn" class="pill">Install app</button></div>
+  </header>
+
+  <main>
+    <!-- SURAHS -->
+    <section id="view-surahs" class="view">
+      <div class="searchrow">
+        <input id="search" type="search" placeholder="Find a surah (name or number)" autocomplete="off" aria-label="Find a surah">
+      </div>
+      <div id="resume" class="resume" hidden></div>
+      <div id="surahGrid" class="grid"></div>
+    </section>
+
+    <!-- DOWNLOADS -->
+    <section id="view-downloads" class="view" hidden>
+      <div class="card big">
+        <h2>Use without internet</h2>
+        <p id="dlStatus" class="muted">Checking what is saved on this device…</p>
+        <div class="bar"><div id="dlBar"></div></div>
+        <p id="dlDetail" class="muted small"></p>
+        <div class="row">
+          <button id="dlAll" class="btn primary">Download everything</button>
+          <button id="dlStop" class="btn ghost" hidden>Stop</button>
+        </div>
+        <p id="dlStorage" class="muted small"></p>
+      </div>
+      <h3 class="sect">Each surah</h3>
+      <div id="dlList" class="list"></div>
+      <p class="muted small ver">Version <span id="ver"></span> · <span id="dataInfo"></span></p>
+    </section>
+
+    <!-- COLOURS -->
+    <section id="view-colours" class="view" hidden>
+      <div class="card big">
+        <h2>Tajweed colours</h2>
+        <p class="muted">Each colour shows a rule for reciting correctly. Tap a rule to hear what it means.</p>
+      </div>
+      <div id="keyList" class="list"></div>
+    </section>
+  </main>
+
+  <!-- PLAYER -->
+  <section id="player" class="player" hidden aria-label="Player">
+    <div class="ptop">
+      <button id="pBack" class="icon" aria-label="Back">‹</button>
+      <div class="ptitle">
+        <div id="pAr" class="par"></div>
+        <div id="pEn" class="pen"></div>
+      </div>
+      <button id="pKey" class="icon sm" aria-label="Colour key">Aa</button>
+    </div>
+    <div class="modes" role="tablist">
+      <button id="mChild" class="seg on" role="tab">Sheikh + Child</button>
+      <button id="mSheikh" class="seg" role="tab">Sheikh only</button>
+    </div>
+    <div id="pNote" class="note" hidden></div>
+    <div id="verses" class="verses"></div>
+    <div class="controls">
+      <div class="rowc">
+        <button id="cRepeat" class="chip" aria-label="Repeat each verse">Repeat ×1</button>
+        <button id="cPrev" class="icon big" aria-label="Previous verse">⏮</button>
+        <button id="cPlay" class="icon play" aria-label="Play">▶</button>
+        <button id="cNext" class="icon big" aria-label="Next verse">⏭</button>
+        <button id="cSpeed" class="chip" aria-label="Speed">1×</button>
+      </div>
+      <div class="rowc small">
+        <label class="tog"><input id="cAuto" type="checkbox" checked> Continue to next surah</label>
+        <span id="cInfo" class="muted small"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- COLOUR KEY SHEET -->
+  <div id="sheet" class="sheet" hidden>
+    <div class="sheetbox">
+      <div class="sheethead"><strong>Tajweed colours</strong><button id="sheetClose" class="icon sm">✕</button></div>
+      <div id="sheetList" class="list"></div>
+    </div>
+  </div>
+
+  <nav class="tabs" id="tabs">
+    <button data-v="surahs" class="on"><span>📖</span>Surahs</button>
+    <button data-v="downloads"><span>⬇️</span>Offline</button>
+    <button data-v="colours"><span>🎨</span>Colours</button>
+  </nav>
+</div>
+
+<audio id="audio" preload="auto"></audio>
+<script src="js/app.js"></script>
+</body>
+</html>
