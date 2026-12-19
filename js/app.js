@@ -1,6 +1,6 @@
 "use strict";
 /* Quran for Kids — teacher recites, children repeat. Works offline once downloaded. */
-const APP_VERSION = 1;
+const APP_VERSION = 2;
 const AUDIO_BASE = "https://cdn.mp3quran.net/audio/muhammad-minshawi/r3/";
 const AUDIO_CACHE = "kq-audio-v1";
 const $ = (id) => document.getElementById(id);
@@ -93,7 +93,7 @@ function showView(v) {
 
 /* ---------- player ---------- */
 const audio = $("audio");
-const P = { n: 0, items: null, b: 0, i: 0, rep: 1, repeatMax: ls.get("kq_rep", 1), mode: ls.get("kq_mode", "child"), rate: ls.get("kq_rate", 1), playing: false, seg: [0, 0], blobUrl: null, timer: null, token: 0 };
+const P = { n: 0, items: null, b: 0, i: 0, rep: 1, repeatMax: ls.get("kq_rep", 1), mode: ls.get("kq_mode", "child"), rate: ls.get("kq_rate", 1), playing: false, segs: [[0, 0]], si: 0, so: true, blobUrl: null, timer: null, token: 0 };
 const REPEATS = [1, 2, 3, 5, 10, 0];
 const SPEEDS = [0.75, 0.9, 1, 1.15, 1.3];
 const repLabel = () => (P.repeatMax === 0 ? "Repeat ∞" : "Repeat ×" + P.repeatMax);
@@ -133,37 +133,40 @@ function markCurrent() {
   $("cInfo").textContent = P.items ? (P.i < P.b ? "Bismillah" : "Verse " + (P.i - P.b + 1) + " of " + SURAHS[P.n - 1].v) : "";
   ls.set("kq_last", { n: P.n, i: P.i });
 }
-function segFor(i) {
-  const it = P.items[i];
-  return P.mode === "child" ? [it[0], it[3]] : [it[0], it[1]];
+function segsFor(i) {
+  const v = P.items[i];                                   // v = list of phrases [sheikhStart, sheikhEnd, childrenEnd]
+  if (P.mode === "child" || !P.so) return [[v[0][0], v[v.length - 1][2]]];   // whole verse, children included
+  return v.map((p) => [p[0], p[1]]);                      // sheikh phrases only
 }
+function setSegs(i) { P.segs = segsFor(i); P.si = 0; }
 function playItem(i, keepRep) {
   if (!P.items) return;
   P.i = Math.max(0, Math.min(P.items.length - 1, i));
   if (!keepRep) P.rep = 1;
-  P.seg = segFor(P.i);
-  audio.currentTime = P.seg[0];
+  setSegs(P.i);
+  audio.currentTime = P.segs[0][0];
   audio.play().catch(() => {});
   markCurrent();
 }
 function nextItem() {
   if (P.i + 1 < P.items.length) {
-    const prevEnd = P.seg[1];
-    P.i++; P.rep = 1; P.seg = segFor(P.i);
-    // in "Sheikh + Child" mode the next verse follows straight on: no jump needed
-    if (Math.abs(audio.currentTime - P.seg[0]) > 0.6) audio.currentTime = P.seg[0];
+    P.i++; P.rep = 1; setSegs(P.i);
+    // "Sheikh + Child" plays on without a jump; Sheikh-only jumps over the children
+    if (Math.abs(audio.currentTime - P.segs[0][0]) > 0.6) audio.currentTime = P.segs[0][0];
     markCurrent();
   } else {
     audio.pause();
     const auto = $("cAuto").checked;
     if (auto && P.n < 114) openSurah(P.n + 1, 0, true);
-    else { setPlaying(false); P.i = 0; P.seg = segFor(0); audio.currentTime = P.seg[0]; markCurrent(); }
+    else { setPlaying(false); P.i = 0; setSegs(0); audio.currentTime = P.segs[0][0]; markCurrent(); }
   }
 }
 function tick() {
   if (!P.items || audio.paused) return;
-  if (audio.currentTime >= P.seg[1] - 0.03) {
-    if (P.repeatMax === 0 || P.rep < P.repeatMax) { P.rep++; audio.currentTime = P.seg[0]; markCurrent(); }
+  const seg = P.segs[P.si];
+  if (audio.currentTime >= seg[1] - 0.03) {
+    if (P.si + 1 < P.segs.length) { P.si++; audio.currentTime = P.segs[P.si][0]; return; }   // next sheikh phrase
+    if (P.repeatMax === 0 || P.rep < P.repeatMax) { P.rep++; P.si = 0; audio.currentTime = P.segs[0][0]; markCurrent(); }
     else nextItem();
   }
 }
@@ -186,7 +189,7 @@ async function openSurah(n, startIdx, autoplay) {
   audio.pause(); setPlaying(false);
   P.n = n; P.rep = 1;
   const t = TIMING[n];
-  P.items = t ? t.v : null; P.b = t ? t.b : 0;
+  P.items = t ? t.v : null; P.b = t ? t.b : 0; P.so = t ? t.so !== 0 : true;
   P.i = Math.min(startIdx || 0, (P.items ? P.items.length : 1) - 1);
   $("player").hidden = false; document.body.style.overflow = "hidden";
   $("pAr").textContent = "سورة " + s.ar; $("pEn").textContent = s.n + ". " + s.en;
@@ -195,7 +198,8 @@ async function openSurah(n, startIdx, autoplay) {
   const note = $("pNote");
   if (!t) { note.hidden = false; note.textContent = "Verse-by-verse controls for this surah are not ready yet. It plays straight through."; }
   else note.hidden = true;
-  $("mChild").disabled = $("mSheikh").disabled = !t;
+  $("mChild").disabled = !t; $("mSheikh").disabled = !t || !P.so;
+  if (t && !P.so && P.mode === "sheikh") { $("mSheikh").classList.remove("on"); $("mChild").classList.add("on"); }
   renderVerses();
   const src = await getSource(n);
   if (my !== P.token) return;
@@ -205,7 +209,7 @@ async function openSurah(n, startIdx, autoplay) {
   if (t && !src.local && !navigator.onLine) { note.hidden = false; note.textContent = "This surah is not saved on this device yet and there is no internet. Download it from the Offline tab."; }
   audio.onloadedmetadata = () => {
     if (my !== P.token) return;
-    if (P.items) { P.seg = segFor(P.i); audio.currentTime = P.seg[0]; markCurrent(); }
+    if (P.items) { setSegs(P.i); audio.currentTime = P.segs[0][0]; markCurrent(); }
     if (autoplay) audio.play().catch(() => {});
   };
   audio.load();
@@ -323,9 +327,9 @@ function wire() {
   $("pKey").onclick = () => { renderKeys($("sheetList")); $("sheet").hidden = false; };
   $("sheetClose").onclick = () => ($("sheet").hidden = true);
   $("sheet").onclick = (e) => { if (e.target === $("sheet")) $("sheet").hidden = true; };
-  $("cPlay").onclick = () => { if (audio.paused) { if (P.items && (audio.currentTime < P.seg[0] - 0.5 || audio.currentTime > P.seg[1])) audio.currentTime = P.seg[0]; audio.play().catch(() => {}); } else audio.pause(); };
+  $("cPlay").onclick = () => { if (audio.paused) { if (P.items && (audio.currentTime < P.segs[0][0] - 0.5 || audio.currentTime > P.segs[P.segs.length - 1][1] + 0.5)) { setSegs(P.i); audio.currentTime = P.segs[0][0]; } audio.play().catch(() => {}); } else audio.pause(); };
   $("cNext").onclick = () => P.items ? playItem(P.i + 1) : (audio.currentTime += 30);
-  $("cPrev").onclick = () => P.items ? playItem(audio.currentTime - P.seg[0] > 2.5 ? P.i : P.i - 1) : (audio.currentTime -= 30);
+  $("cPrev").onclick = () => P.items ? playItem(audio.currentTime - P.segs[0][0] > 2.5 ? P.i : P.i - 1) : (audio.currentTime -= 30);
   $("cRepeat").onclick = () => { P.repeatMax = REPEATS[(REPEATS.indexOf(P.repeatMax) + 1) % REPEATS.length]; ls.set("kq_rep", P.repeatMax); P.rep = 1; $("cRepeat").textContent = repLabel(); markCurrent(); };
   $("cSpeed").onclick = () => { P.rate = SPEEDS[(SPEEDS.indexOf(P.rate) + 1) % SPEEDS.length]; ls.set("kq_rate", P.rate); audio.playbackRate = P.rate; $("cSpeed").textContent = P.rate + "×"; };
   const setMode = (m) => {
