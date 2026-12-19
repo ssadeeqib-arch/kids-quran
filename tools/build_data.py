@@ -9,6 +9,7 @@ BASE = "https://cdn.mp3quran.net/audio/muhammad-minshawi/r3/"
 SURAHS = json.load(open("data/surahs.json"))
 WORK = os.environ.get("WORK", "/tmp/kq")
 os.makedirs(WORK, exist_ok=True)
+SIL = json.load(open("data/silences.json")) if os.path.exists("data/silences.json") else {}
 ONLY = [int(x) for x in os.environ.get("ONLY", "").split(",") if x.strip()]
 
 
@@ -80,12 +81,16 @@ def main():
             continue
         letters = [S.letter_count(v) for v in taj[str(n)]]
         res, info = None, ""
-        for noise in (-35, -42, -30, -48):
+        raw = {}
+        for noise in (-35, -45, -30, -50):
             sil, dur = silences(f, noise)
-            res = S.segment(sil, dur, n, s["v"], letters)
-            if res and "items" in res:
-                info = f"{noise}dB"
-                break
+            raw[str(noise)] = [[round(a, 2), round(b, 2)] for a, b in sil]
+            if not (res and "items" in res):
+                res = S.segment(sil, dur, n, s["v"], letters)
+                if res and "items" in res:
+                    info = f"{noise}dB"
+        SIL[str(n)] = {"dur": round(dur, 2), "s": raw}
+        json.dump(SIL, open("data/silences.json", "w"), separators=(",", ":"))
         size = os.path.getsize(f)
         os.remove(f)
         if res and "items" in res:
