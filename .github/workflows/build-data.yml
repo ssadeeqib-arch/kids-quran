@@ -17,6 +17,8 @@ jobs:
       - name: Install ffmpeg
         run: |
           for i in 1 2 3; do sudo apt-get update && sudo apt-get install -y ffmpeg && break; sleep 10; done
+      - name: Install numpy
+        run: pip install numpy
       - name: Build data
         env:
           ONLY: ${{ github.event.inputs.only }}
