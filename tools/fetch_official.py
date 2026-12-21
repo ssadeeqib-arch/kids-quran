@@ -21,7 +21,7 @@ try:
     rows = [[r["ayah"], r["start_time"], r["end_time"]] for r in d]
     if not rows: bad.append(n)
     json.dump(rows, open(f"data/official/{n:03d}.json", "w"), separators=(",", ":"))
-    print(n, len(rows), rows[0], rows[-1], flush=True)
+    print(n, len(rows), rows[:1], rows[-1:], flush=True)
   print("empty:", bad)
 finally:
     open("data/official/log.txt", "w").write("\n".join(LOG[-40:]) or "ok")
