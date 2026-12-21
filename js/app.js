@@ -1,6 +1,6 @@
 "use strict";
 /* Quran for Kids — teacher recites, children repeat. Works offline once downloaded. */
-const APP_VERSION = 4;
+const APP_VERSION = 5;
 const AUDIO_BASE = "https://cdn.mp3quran.net/audio/muhammad-minshawi/r3/";
 const AUDIO_CACHE = "kq-audio-v1";
 const $ = (id) => document.getElementById(id);
@@ -145,6 +145,7 @@ function whoNow() {
   // Who is speaking right now: the sheikh (teacher) or the children repeating.
   if (!P.items) return "";
   const t = audio.currentTime, v = P.items[P.i];
+  if (v[0][3] === 0) return "";                          // this verse has no clean sheikh/children split: say nothing false
   for (const p of v) { if (t < p[1] + 0.05) return "sheikh"; if (t < p[2]) return "child"; }
   return "child";
 }
@@ -170,7 +171,7 @@ function updateNow() {
   $("nvNum").textContent = num; $("nvOf").textContent = of;
   const w = $("nWho");
   w.className = "who " + (who || "plain") + (P.playing ? " live" : "");
-  w.innerHTML = who === "sheikh" ? '<i class="eq"><b></b><b></b><b></b></i>Sheikh reciting' : who === "child" ? '<i class="eq"><b></b><b></b><b></b></i>Children repeating' : (P.items ? "" : "Verse tracking is not ready for this surah yet");
+  w.innerHTML = who === "sheikh" ? '<i class="eq"><b></b><b></b><b></b></i>Sheikh reciting' : who === "child" ? '<i class="eq"><b></b><b></b><b></b></i>Children repeating' : (P.items ? '<i class="eq"><b></b><b></b><b></b></i>Reciting' : "Verse tracking is not ready for this surah yet");
   $("nExtra").textContent = extra;
   $("pFill").style.width = (prog * 100).toFixed(1) + "%";
   const cur = document.querySelector("#verses .v.cur");
@@ -189,12 +190,12 @@ function followCurrent() {
   if (!cur || !box) return;
   const c = cur.getBoundingClientRect(), b = box.getBoundingClientRect();
   const delta = c.height >= box.clientHeight - 16 ? c.top - b.top - 8 : c.top - b.top - (box.clientHeight - c.height) / 2;
-  if (Math.abs(delta) > 4) box.scrollBy({ top: delta, behavior: "smooth" });
+  if (Math.abs(delta) > 4) box.scrollBy({ top: delta, behavior: Math.abs(delta) > box.clientHeight * 1.5 ? "instant" : "smooth" });   // far jump (resume, tap): no long glide
 }
 function segsFor(i) {
   const v = P.items[i];                                   // v = list of phrases [sheikhStart, sheikhEnd, childrenEnd]
   if (P.mode === "child" || !P.so) return [[v[0][0], v[v.length - 1][2]]];   // whole verse, children included
-  return v.map((p) => [p[0], p[1]]);                      // sheikh phrases only
+  return v.map((p) => (p[3] === 0 ? [p[0], p[0] + (p[1] - p[0]) * 0.5] : [p[0], p[1]]));   // sheikh phrases only (first half when the split is unknown)
 }
 function setSegs(i) { P.segs = segsFor(i); P.si = 0; }
 function playItem(i, keepRep) {
