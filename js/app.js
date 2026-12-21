@@ -1,6 +1,6 @@
 "use strict";
 /* Quran for Kids — teacher recites, children repeat. Works offline once downloaded. */
-const APP_VERSION = 3;
+const APP_VERSION = 4;
 const AUDIO_BASE = "https://cdn.mp3quran.net/audio/muhammad-minshawi/r3/";
 const AUDIO_CACHE = "kq-audio-v1";
 const $ = (id) => document.getElementById(id);
@@ -135,8 +135,47 @@ function markCurrent() {
   });
   const cur = document.querySelector("#verses .v.cur");
   if (cur) cur.scrollIntoView({ block: "center", behavior: "smooth" });
+  nowKey = ""; updateNow();
   $("cInfo").textContent = P.items ? (P.i < P.b ? "Bismillah" : "Verse " + (P.i - P.b + 1) + " of " + SURAHS[P.n - 1].v) : "";
   ls.set("kq_last", { n: P.n, i: P.i });
+}
+/* ---------- "now reciting" indicator ---------- */
+let nowKey = "";
+const fmtT = (t) => { t = Math.max(0, Math.floor(t || 0)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
+function whoNow() {
+  // Who is speaking right now: the sheikh (teacher) or the children repeating.
+  if (!P.items) return "";
+  const t = audio.currentTime, v = P.items[P.i];
+  for (const p of v) { if (t < p[1] + 0.05) return "sheikh"; if (t < p[2]) return "child"; }
+  return "child";
+}
+function updateNow() {
+  const box = $("now"); if (!box || $("player").hidden) return;
+  const s = SURAHS[P.n - 1];
+  let who = "", num = "", of = "", prog = 0, extra = "";
+  if (P.items) {
+    const isB = P.i < P.b;
+    num = isB ? "Bismillah" : String(P.i - P.b + 1);
+    of = isB ? "" : " of " + s.v;
+    who = whoNow();
+    const seg = P.segs[P.si] || P.segs[0], first = P.segs[0][0], last = P.segs[P.segs.length - 1][1];
+    prog = last > first ? Math.min(1, Math.max(0, (audio.currentTime - first) / (last - first))) : 0;
+    if (P.repeatMax !== 1) extra = P.repeatMax === 0 ? " · round " + P.rep : " · round " + P.rep + " of " + P.repeatMax;
+  } else {
+    num = "Playing straight through"; of = "";
+    const d = audio.duration || 0; prog = d ? audio.currentTime / d : 0;
+    extra = fmtT(audio.currentTime) + " / " + fmtT(d);
+  }
+  const key = [P.i, who, num, extra, Math.round(prog * 200), P.playing].join("|");
+  if (key === nowKey) return; nowKey = key;
+  $("nvNum").textContent = num; $("nvOf").textContent = of;
+  const w = $("nWho");
+  w.className = "who " + (who || "plain") + (P.playing ? " live" : "");
+  w.innerHTML = who === "sheikh" ? '<i class="eq"><b></b><b></b><b></b></i>Sheikh reciting' : who === "child" ? '<i class="eq"><b></b><b></b><b></b></i>Children repeating' : (P.items ? "" : "Verse tracking is not ready for this surah yet");
+  $("nExtra").textContent = extra;
+  $("pFill").style.width = (prog * 100).toFixed(1) + "%";
+  const cur = document.querySelector("#verses .v.cur");
+  if (cur) { cur.classList.toggle("is-sheikh", who === "sheikh"); cur.classList.toggle("is-child", who === "child"); cur.classList.toggle("live", P.playing); }
 }
 function segsFor(i) {
   const v = P.items[i];                                   // v = list of phrases [sheikhStart, sheikhEnd, childrenEnd]
@@ -167,6 +206,7 @@ function nextItem() {
   }
 }
 function tick() {
+  updateNow();
   if (!P.items || audio.paused) return;
   const seg = P.segs[P.si];
   if (audio.currentTime >= seg[1] - 0.03) {
@@ -183,7 +223,7 @@ async function requestAwake() {
 function releaseAwake() { try { if (wake) wake.release(); } catch (e) {} wake = null; }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && P.playing) requestAwake(); });
 function setPlaying(on) {
-  P.playing = on;
+  P.playing = on; nowKey = ""; updateNow();
   if (on) requestAwake(); else releaseAwake();
   $("cPlay").textContent = on ? "⏸" : "▶";
   $("cPlay").setAttribute("aria-label", on ? "Pause" : "Play");
@@ -214,7 +254,7 @@ async function openSurah(n, startIdx, autoplay) {
   if (!t) { note.hidden = false; note.textContent = "Verse-by-verse controls for this surah are not ready yet. It plays straight through."; }
   else note.hidden = true;
   $("mChild").disabled = !t; $("mSheikh").disabled = !t || !P.so;
-  renderVerses();
+  renderVerses(); nowKey = ""; updateNow();
   const src = await getSource(n);
   if (my !== P.token) return;
   if (P.blobUrl) { URL.revokeObjectURL(P.blobUrl); P.blobUrl = null; }
@@ -341,6 +381,37 @@ async function downloadAll() {
 }
 function refreshGridDots() { if (!$("player").hidden) return; renderGrid(); }
 
+/* ---------- updates ---------- */
+let updating = false;
+async function checkForUpdate(manual) {
+  if (updating || !navigator.onLine) { if (manual) toast("Connect to the internet to check."); return false; }
+  try {
+    const r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw 0;
+    const v = (await r.json()).version;
+    if (v > APP_VERSION) {
+      let tried = null; try { tried = sessionStorage.getItem("kq_upd_try"); } catch (e) {}
+      if (String(tried) === String(v)) { if (manual) toast("Update is still being published. Try again in a minute."); return false; }   // never loop
+      try { sessionStorage.setItem("kq_upd_try", String(v)); } catch (e) {}
+      await applyUpdate(); return true;
+    }
+    if (manual) toast("You have the latest version (" + APP_VERSION + ").");
+  } catch (e) { if (manual) toast("Could not check. Are you online?"); }
+  return false;
+}
+async function applyUpdate() {
+  updating = true;
+  try {
+    const reg = navigator.serviceWorker && (await navigator.serviceWorker.getRegistration());
+    if (reg) await reg.update();
+    for (const k of await caches.keys()) if (k.startsWith("kq-shell-")) await caches.delete(k);   // audio is never touched
+  } catch (e) {}
+  if (P.playing && !$("player").hidden) {                  // never cut off a recitation: offer instead
+    const b = $("updBar"); b.hidden = false; updating = false; return;
+  }
+  location.reload();
+}
+
 /* ---------- settings ---------- */
 function applyLook() {
   document.body.classList.remove("sz1", "sz2");
@@ -396,17 +467,10 @@ function wireSettings() {
     P.repeatMax = 1; P.mode = "child"; P.rate = 1; P.auto = true; audio.playbackRate = 1;
     releaseAwake(); applyLook(); syncControls(); renderSettings(); toast("Settings reset.");
   };
-  $("sUpdate").onclick = async () => {
-    $("sUpdate").disabled = true;
-    try {
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (!reg) { toast("Updates are checked when you are online."); return; }
-      await reg.update();
-      if (reg.waiting || reg.installing) { toast("New version found. Restarting…"); setTimeout(() => location.reload(), 900); }
-      else toast("You have the latest version.");
-    } catch (e) { toast("Could not check. Are you online?"); }
-    finally { $("sUpdate").disabled = false; }
-  };
+  $("sUpdate").onclick = async () => { $("sUpdate").disabled = true; await checkForUpdate(true); $("sUpdate").disabled = false; };
+  $("updGo").onclick = () => location.reload();
+  $("updLater").onclick = () => ($("updBar").hidden = true);
+  void 0;
 }
 
 /* ---------- wiring ---------- */
@@ -428,7 +492,8 @@ function wire() {
   $("mSheikh").onclick = () => setMode("sheikh");
   audio.addEventListener("play", () => setPlaying(true));
   audio.addEventListener("pause", () => setPlaying(false));
-  audio.addEventListener("timeupdate", tick);   // keeps repeat accurate when the screen is off and timers slow down
+  audio.addEventListener("timeupdate", tick);
+  audio.addEventListener("loadedmetadata", () => { nowKey = ""; updateNow(); });   // keeps repeat accurate when the screen is off and timers slow down
   audio.addEventListener("ended", () => { if (!P.items && P.auto && P.n < 114) openSurah(P.n + 1, 0, true); });
   audio.addEventListener("error", () => { const n = $("pNote"); n.hidden = false; n.textContent = "The audio could not load. Check the internet, or download this surah from the Offline tab."; });
   P.timer = setInterval(tick, 40);
@@ -456,4 +521,7 @@ function wire() {
   [SURAHS, TAJ, TIMING] = await Promise.all([loadJSON("data/surahs.json", []), loadJSON("data/tajweed.json", {}), loadJSON("data/timing.json", {})]);
   await refreshSaved();
   renderGrid();
+  checkForUpdate(false);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkForUpdate(false); });
+  setInterval(() => checkForUpdate(false), 30 * 60 * 1000);
 })();

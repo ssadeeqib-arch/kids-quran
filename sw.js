@@ -1,8 +1,8 @@
 /* Offline support: the app itself and its text/timing data are kept on the device.
    Audio is stored by the app in its own cache (kq-audio-v1) and is never touched here. */
-const SHELL = "kq-shell-v3";
+const SHELL = "kq-shell-v4";
 const FILES = ["./", "index.html", "css/app.css", "js/app.js", "manifest.webmanifest",
-  "data/surahs.json", "data/tajweed.json", "data/timing.json",
+  "data/surahs.json", "data/tajweed.json", "data/timing.json", "version.json",
   "fonts/amiri-quran.woff2", "fonts/nunito-400.woff2", "fonts/nunito-700.woff2", "fonts/nunito-800.woff2",
   "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", (e) => {

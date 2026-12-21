@@ -121,6 +121,11 @@
       <button id="mChild" class="seg on" role="tab">Sheikh + Child</button>
       <button id="mSheikh" class="seg" role="tab">Sheikh only</button>
     </div>
+    <div id="now" class="now" aria-live="polite">
+      <div class="nl"><span class="nlab">Now reciting</span><span class="nnum"><b id="nvNum">–</b><small id="nvOf"></small></span></div>
+      <div class="nr"><div id="nWho" class="who plain"></div><span id="nExtra" class="nextra"></span></div>
+      <div class="pbar" aria-hidden="true"><div id="pFill"></div></div>
+    </div>
     <div id="pNote" class="note" hidden></div>
     <div id="verses" class="verses"></div>
     <div class="controls">
@@ -154,6 +159,7 @@
   </nav>
 </div>
 
+<div id="updBar" class="updbar" hidden><span>A new version is ready.</span><button id="updGo" class="btn small primary">Update now</button><button id="updLater" class="btn small ghost">Later</button></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <audio id="audio" preload="auto"></audio>
 <script src="js/app.js"></script>
