@@ -1,6 +1,6 @@
 "use strict";
 /* Quran for Kids — teacher recites, children repeat. Works offline once downloaded. */
-const APP_VERSION = 2;
+const APP_VERSION = 3;
 const AUDIO_BASE = "https://cdn.mp3quran.net/audio/muhammad-minshawi/r3/";
 const AUDIO_CACHE = "kq-audio-v1";
 const $ = (id) => document.getElementById(id);
@@ -12,6 +12,9 @@ const ls = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
 };
 
+let toastT = null;
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3500); }
+const DEFAULTS = { kq_rep: 1, kq_mode: "child", kq_rate: 1, kq_auto: true, kq_awake: false, kq_size: 0, kq_colors: true };
 let SURAHS = [], TAJ = {}, TIMING = {}, saved = new Set(), savedBytes = 0;
 const hueFor = (n) => ["#6a3fd1", "#ff6b57", "#19b394", "#2aa5ff", "#e8a400", "#d6409f"][n % 6];
 
@@ -23,8 +26,8 @@ const RULES = [
   ["madda_obligatory", "Must-stretch", "Hold for 4 to 5 beats.", "ـَٰٓ"],
   ["ghunnah", "Nasal hum (ghunnah)", "Hum through the nose for 2 beats on ن or م with a shaddah.", "نّ"],
   ["qalaqah", "Echo (qalqalah)", "ق ط ب ج د with a sukoon bounce a little echo, like a small drum tap.", "قْ"],
-  ["ikhfa", "Hide the noon (ikhfa)", "The noon sound is hidden softly, with a hum, before certain letters.", "نْ"],
-  ["ikhfa_shafawi", "Hide the meem", "A meem with sukoon before ب is said softly with a lip hum.", "مْ"],
+  ["ikhafa", "Hide the noon (ikhfa)", "The noon sound is hidden softly, with a hum, before certain letters.", "نْ"],
+  ["ikhafa_shafawi", "Hide the meem", "A meem with sukoon before ب is said softly with a lip hum.", "مْ"],
   ["iqlab", "Turn into meem (iqlab)", "Noon sound changes to a meem before ب.", "نْ"],
   ["idgham_ghunnah", "Join with a hum", "The noon joins the next letter and is hummed.", "نْ"],
   ["idgham_wo_ghunnah", "Join with no hum", "The noon joins the next letter smoothly, without humming.", "نْ"],
@@ -32,7 +35,7 @@ const RULES = [
   ["idgham_mutajanisayn", "Join similar letters", "Two letters with the same exit join together.", "طْ"],
   ["ham_wasl", "Silent letter", "Grey letters are not said when you read on without stopping.", "ٱ"],
 ];
-const RULE_COLOR = { madda_normal: "#2f6bff", madda_permissible: "#6a48ff", madda_necessary: "#0b2a99", madda_obligatory: "#1737c4", ghunnah: "#f97316", qalaqah: "#e11d48", ikhfa: "#a21caf", ikhfa_shafawi: "#e11d8f", iqlab: "#0ea5e9", idgham_ghunnah: "#0d9488", idgham_wo_ghunnah: "#16a34a", idgham_shafawi: "#65a30d", idgham_mutajanisayn: "#7c8aa5", ham_wasl: "#9aa0a6" };
+const RULE_COLOR = { madda_normal: "#2f6bff", madda_permissible: "#6a48ff", madda_necessary: "#0b2a99", madda_obligatory: "#1737c4", ghunnah: "#f97316", qalaqah: "#e11d48", ikhafa: "#a21caf", ikhafa_shafawi: "#e11d8f", iqlab: "#0ea5e9", idgham_ghunnah: "#0d9488", idgham_wo_ghunnah: "#16a34a", idgham_shafawi: "#65a30d", idgham_mutajanisayn: "#7c8aa5", ham_wasl: "#9aa0a6" };
 function keyItem(r) {
   const c = RULE_COLOR[r[0]];
   const d = el("div", "key");
@@ -85,15 +88,17 @@ function renderGrid() {
 
 /* ---------- tabs ---------- */
 function showView(v) {
-  ["surahs", "downloads", "colours"].forEach((x) => ($("view-" + x).hidden = x !== v));
+  ["surahs", "downloads", "colours", "settings"].forEach((x) => ($("view-" + x).hidden = x !== v));
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
   if (v === "downloads") renderDownloads();
+  if (v === "surahs") refreshSaved().then(renderGrid);
+  if (v === "settings") renderSettings();
   window.scrollTo(0, 0);
 }
 
 /* ---------- player ---------- */
 const audio = $("audio");
-const P = { n: 0, items: null, b: 0, i: 0, rep: 1, repeatMax: ls.get("kq_rep", 1), mode: ls.get("kq_mode", "child"), rate: ls.get("kq_rate", 1), playing: false, segs: [[0, 0]], si: 0, so: true, blobUrl: null, timer: null, token: 0 };
+const P = { n: 0, items: null, b: 0, i: 0, rep: 1, repeatMax: ls.get("kq_rep", 1), mode: ls.get("kq_mode", "child"), rate: ls.get("kq_rate", 1), auto: ls.get("kq_auto", true), playing: false, segs: [[0, 0]], si: 0, so: true, blobUrl: null, timer: null, token: 0 };
 const REPEATS = [1, 2, 3, 5, 10, 0];
 const SPEEDS = [0.75, 0.9, 1, 1.15, 1.3];
 const repLabel = () => (P.repeatMax === 0 ? "Repeat ∞" : "Repeat ×" + P.repeatMax);
@@ -156,7 +161,7 @@ function nextItem() {
     markCurrent();
   } else {
     audio.pause();
-    const auto = $("cAuto").checked;
+    const auto = P.auto;
     if (auto && P.n < 114) openSurah(P.n + 1, 0, true);
     else { setPlaying(false); P.i = 0; setSegs(0); audio.currentTime = P.segs[0][0]; markCurrent(); }
   }
@@ -170,8 +175,16 @@ function tick() {
     else nextItem();
   }
 }
+let wake = null;
+async function requestAwake() {
+  if (!ls.get("kq_awake", false) || !("wakeLock" in navigator) || wake || $("player").hidden) return;
+  try { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => (wake = null)); } catch (e) {}
+}
+function releaseAwake() { try { if (wake) wake.release(); } catch (e) {} wake = null; }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && P.playing) requestAwake(); });
 function setPlaying(on) {
   P.playing = on;
+  if (on) requestAwake(); else releaseAwake();
   $("cPlay").textContent = on ? "⏸" : "▶";
   $("cPlay").setAttribute("aria-label", on ? "Pause" : "Play");
 }
@@ -191,15 +204,16 @@ async function openSurah(n, startIdx, autoplay) {
   const t = TIMING[n];
   P.items = t ? t.v : null; P.b = t ? t.b : 0; P.so = t ? t.so !== 0 : true;
   P.i = Math.min(startIdx || 0, (P.items ? P.items.length : 1) - 1);
+  if (!history.state || !history.state.player) history.pushState({ player: 1 }, "");
   $("player").hidden = false; document.body.style.overflow = "hidden";
   $("pAr").textContent = "سورة " + s.ar; $("pEn").textContent = s.n + ". " + s.en;
-  $("mChild").classList.toggle("on", P.mode === "child"); $("mSheikh").classList.toggle("on", P.mode === "sheikh");
+  const eff = !t || !P.so ? "child" : P.mode;
+  $("mChild").classList.toggle("on", eff === "child"); $("mSheikh").classList.toggle("on", eff === "sheikh");
   $("cRepeat").textContent = repLabel(); $("cSpeed").textContent = P.rate + "×";
   const note = $("pNote");
   if (!t) { note.hidden = false; note.textContent = "Verse-by-verse controls for this surah are not ready yet. It plays straight through."; }
   else note.hidden = true;
   $("mChild").disabled = !t; $("mSheikh").disabled = !t || !P.so;
-  if (t && !P.so && P.mode === "sheikh") { $("mSheikh").classList.remove("on"); $("mChild").classList.add("on"); }
   renderVerses();
   const src = await getSource(n);
   if (my !== P.token) return;
@@ -215,9 +229,11 @@ async function openSurah(n, startIdx, autoplay) {
   audio.load();
   setMedia();
 }
-function closePlayer() {
+function closePlayer(fromPop) {
+  if (fromPop !== true && history.state && history.state.player) { history.back(); return; }
   audio.pause(); setPlaying(false); P.token++;
   $("player").hidden = true; document.body.style.overflow = "";
+  releaseAwake();
   renderGrid();
 }
 function setMedia() {
@@ -234,30 +250,36 @@ function setMedia() {
 
 /* ---------- downloads ---------- */
 const DL = { running: false, stop: false };
+const dataInfo = () => Object.keys(TAJ).length + " surahs with Tajweed text · " + Object.keys(TIMING).length + " with verse-by-verse timing";
 const fmtMB = (b) => (b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : (b / 1e6).toFixed(0) + " MB");
 async function downloadSurah(n, onProgress) {
   const url = audioUrl(n);
-  const r = await fetch(url, { mode: "cors" });
+  const ctrl = new AbortController();
+  DL.ctrl = ctrl;
+  const r = await fetch(url, { mode: "cors", signal: ctrl.signal });
   if (!r.ok) throw new Error("HTTP " + r.status);
   const total = Number(r.headers.get("content-length")) || 0;
-  const reader = r.body.getReader(), parts = []; let got = 0;
-  for (;;) {
-    if (DL.stop) { try { reader.cancel(); } catch (e) {} throw new Error("stopped"); }
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value); got += value.length;
-    if (onProgress) onProgress(got, total);
-  }
-  const blob = new Blob(parts, { type: "audio/mpeg" });
   const c = await caches.open(AUDIO_CACHE);
-  await c.put(url, new Response(blob, { headers: { "content-type": "audio/mpeg", "content-length": String(blob.size) } }));
+  const store = c.put(url, r.clone());                  // the browser streams it to disk, so big surahs do not fill memory
+  store.catch(() => {});
+  const reader = r.body.getReader(); let got = 0;
+  try {
+    for (;;) {
+      if (DL.stop) { ctrl.abort(); throw new Error("stopped"); }
+      const { done, value } = await reader.read();
+      if (done) break;
+      got += value.length;
+      if (onProgress) onProgress(got, total);
+    }
+    await store;
+  } catch (e) { try { await c.delete(url); } catch (e2) {} throw e; }
+  if (total && got < total) { try { await c.delete(url); } catch (e) {} throw new Error("incomplete"); }
   saved.add(n);
 }
 async function renderDownloads() {
   await refreshSaved();
   const total = SURAHS.length, have = saved.size;
-  $("ver").textContent = APP_VERSION;
-  $("dataInfo").textContent = Object.keys(TAJ).length + " surahs with Tajweed text · " + Object.keys(TIMING).length + " with verse timings";
+  $("dataInfo").textContent = dataInfo();
   if (!DL.running) {
     $("dlStatus").textContent = have === total ? "✓ Everything is saved on this device" : have + " of " + total + " surahs saved";
     $("dlBar").style.width = Math.round((have / total) * 100) + "%";
@@ -278,7 +300,7 @@ async function renderDownloads() {
     b.onclick = async () => {
       if (saved.has(s.n)) { const c = await caches.open(AUDIO_CACHE); await c.delete(audioUrl(s.n)); saved.delete(s.n); renderDownloads(); return; }
       b.textContent = "…"; b.disabled = true;
-      try { await downloadSurah(s.n, (g, t) => (b.textContent = t ? Math.round((g / t) * 100) + "%" : fmtMB(g))); } catch (e) { alert("Could not download: " + e.message); }
+      try { await downloadSurah(s.n, (g, t) => (b.textContent = t ? Math.round((g / t) * 100) + "%" : fmtMB(g))); } catch (e) { toast("Could not download " + s.en + ": " + e.message); }
       renderDownloads();
     };
     d.appendChild(b); list.appendChild(d);
@@ -319,46 +341,113 @@ async function downloadAll() {
 }
 function refreshGridDots() { if (!$("player").hidden) return; renderGrid(); }
 
+/* ---------- settings ---------- */
+function applyLook() {
+  document.body.classList.remove("sz1", "sz2");
+  const z = ls.get("kq_size", 0); if (z) document.body.classList.add("sz" + z);
+  document.body.classList.toggle("nocolor", ls.get("kq_colors", true) === false);
+}
+function syncControls() {
+  $("cRepeat").textContent = repLabel(); $("cSpeed").textContent = P.rate + "×"; $("cAuto").checked = P.auto;
+  const sh = P.mode === "sheikh" && P.so && !!P.items;
+  $("mChild").classList.toggle("on", !sh); $("mSheikh").classList.toggle("on", sh);
+}
+function setMode(m) {
+  P.mode = m; ls.set("kq_mode", m);
+  if (P.items && !$("player").hidden) { const wasPlaying = !audio.paused; playItem(P.i); if (!wasPlaying) audio.pause(); }
+  syncControls(); renderSettings();
+}
+function setRepeat(v) { P.repeatMax = v; ls.set("kq_rep", v); P.rep = 1; markCurrent(); syncControls(); renderSettings(); }
+function setRate(v) { P.rate = v; ls.set("kq_rate", v); audio.playbackRate = v; syncControls(); renderSettings(); }
+function setAuto(v) { P.auto = !!v; ls.set("kq_auto", !!v); syncControls(); renderSettings(); }
+async function renderSettings() {
+  document.querySelectorAll("#sMode button").forEach((b) => b.classList.toggle("on", b.dataset.v === P.mode));
+  document.querySelectorAll("#sSize button").forEach((b) => b.classList.toggle("on", Number(b.dataset.v) === ls.get("kq_size", 0)));
+  $("sRepeat").value = String(P.repeatMax); $("sSpeed").value = String(P.rate);
+  $("sAuto").checked = P.auto; $("sAwake").checked = ls.get("kq_awake", false); $("sColors").checked = ls.get("kq_colors", true) !== false;
+  $("sAwake").disabled = !("wakeLock" in navigator);
+  $("sVer").textContent = "Version " + APP_VERSION;
+  $("dataInfo2").textContent = dataInfo();
+  await refreshSaved();
+  let used = "";
+  try { const e = await navigator.storage.estimate(); used = " · using " + fmtMB(e.usage || 0); } catch (e) {}
+  $("sStore").textContent = saved.size + " of " + SURAHS.length + " surahs saved" + used;
+}
+function wireSettings() {
+  document.querySelectorAll("#sMode button").forEach((b) => (b.onclick = () => setMode(b.dataset.v)));
+  document.querySelectorAll("#sSize button").forEach((b) => (b.onclick = () => { ls.set("kq_size", Number(b.dataset.v)); applyLook(); renderSettings(); }));
+  $("sRepeat").onchange = (e) => setRepeat(Number(e.target.value));
+  $("sSpeed").onchange = (e) => setRate(Number(e.target.value));
+  $("sAuto").onchange = (e) => setAuto(e.target.checked);
+  $("sAwake").onchange = (e) => { ls.set("kq_awake", e.target.checked); if (!e.target.checked) releaseAwake(); };
+  $("sColors").onchange = (e) => { ls.set("kq_colors", e.target.checked); applyLook(); };
+  $("sGuide").onclick = () => { renderKeys($("sheetList")); $("sheet").hidden = false; };
+  $("sOffline").onclick = () => showView("downloads");
+  $("sClear").onclick = async () => {
+    if (!saved.size) return toast("Nothing is saved on this device.");
+    if (!confirm("Remove all " + saved.size + " downloaded surahs from this device?")) return;
+    try { await caches.delete(AUDIO_CACHE); } catch (e) {}
+    saved = new Set(); toast("Downloads removed."); renderSettings();
+  };
+  $("sForget").onclick = () => { try { localStorage.removeItem("kq_last"); } catch (e) {} toast("Done."); renderGrid(); };
+  $("sReset").onclick = () => {
+    if (!confirm("Put every setting back to normal?")) return;
+    Object.keys(DEFAULTS).forEach((k) => ls.set(k, DEFAULTS[k]));
+    P.repeatMax = 1; P.mode = "child"; P.rate = 1; P.auto = true; audio.playbackRate = 1;
+    releaseAwake(); applyLook(); syncControls(); renderSettings(); toast("Settings reset.");
+  };
+  $("sUpdate").onclick = async () => {
+    $("sUpdate").disabled = true;
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (!reg) { toast("Updates are checked when you are online."); return; }
+      await reg.update();
+      if (reg.waiting || reg.installing) { toast("New version found. Restarting…"); setTimeout(() => location.reload(), 900); }
+      else toast("You have the latest version.");
+    } catch (e) { toast("Could not check. Are you online?"); }
+    finally { $("sUpdate").disabled = false; }
+  };
+}
+
 /* ---------- wiring ---------- */
 function wire() {
   document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => showView(b.dataset.v)));
   $("search").oninput = renderGrid;
-  $("pBack").onclick = closePlayer;
+  $("pBack").onclick = () => closePlayer();
+  window.addEventListener("popstate", () => { if (!$("player").hidden) closePlayer(true); });
   $("pKey").onclick = () => { renderKeys($("sheetList")); $("sheet").hidden = false; };
   $("sheetClose").onclick = () => ($("sheet").hidden = true);
   $("sheet").onclick = (e) => { if (e.target === $("sheet")) $("sheet").hidden = true; };
   $("cPlay").onclick = () => { if (audio.paused) { if (P.items && (audio.currentTime < P.segs[0][0] - 0.5 || audio.currentTime > P.segs[P.segs.length - 1][1] + 0.5)) { setSegs(P.i); audio.currentTime = P.segs[0][0]; } audio.play().catch(() => {}); } else audio.pause(); };
   $("cNext").onclick = () => P.items ? playItem(P.i + 1) : (audio.currentTime += 30);
   $("cPrev").onclick = () => P.items ? playItem(audio.currentTime - P.segs[0][0] > 2.5 ? P.i : P.i - 1) : (audio.currentTime -= 30);
-  $("cRepeat").onclick = () => { P.repeatMax = REPEATS[(REPEATS.indexOf(P.repeatMax) + 1) % REPEATS.length]; ls.set("kq_rep", P.repeatMax); P.rep = 1; $("cRepeat").textContent = repLabel(); markCurrent(); };
-  $("cSpeed").onclick = () => { P.rate = SPEEDS[(SPEEDS.indexOf(P.rate) + 1) % SPEEDS.length]; ls.set("kq_rate", P.rate); audio.playbackRate = P.rate; $("cSpeed").textContent = P.rate + "×"; };
-  const setMode = (m) => {
-    P.mode = m; ls.set("kq_mode", m);
-    $("mChild").classList.toggle("on", m === "child"); $("mSheikh").classList.toggle("on", m === "sheikh");
-    if (P.items) { const wasPlaying = !audio.paused; playItem(P.i); if (!wasPlaying) audio.pause(); }
-  };
+  $("cRepeat").onclick = () => setRepeat(REPEATS[(REPEATS.indexOf(P.repeatMax) + 1) % REPEATS.length]);
+  $("cSpeed").onclick = () => setRate(SPEEDS[(SPEEDS.indexOf(P.rate) + 1) % SPEEDS.length]);
+  $("cAuto").onchange = (e) => setAuto(e.target.checked);
   $("mChild").onclick = () => setMode("child");
   $("mSheikh").onclick = () => setMode("sheikh");
   audio.addEventListener("play", () => setPlaying(true));
   audio.addEventListener("pause", () => setPlaying(false));
-  audio.addEventListener("ended", () => { if (!P.items && $("cAuto").checked && P.n < 114) openSurah(P.n + 1, 0, true); });
+  audio.addEventListener("timeupdate", tick);   // keeps repeat accurate when the screen is off and timers slow down
+  audio.addEventListener("ended", () => { if (!P.items && P.auto && P.n < 114) openSurah(P.n + 1, 0, true); });
   audio.addEventListener("error", () => { const n = $("pNote"); n.hidden = false; n.textContent = "The audio could not load. Check the internet, or download this surah from the Offline tab."; });
   P.timer = setInterval(tick, 40);
   $("dlAll").onclick = downloadAll;
-  $("dlStop").onclick = () => { DL.stop = true; };
+  $("dlStop").onclick = () => { DL.stop = true; if (DL.ctrl) DL.ctrl.abort(); };
   document.addEventListener("keydown", (e) => {
     if ($("player").hidden) return;
     if (e.code === "Space") { e.preventDefault(); $("cPlay").click(); }
     if (e.code === "ArrowRight") $("cPrev").click();   // Arabic reads right to left: right = earlier
     if (e.code === "ArrowLeft") $("cNext").click();
     if (e.code === "Escape") closePlayer();
+    if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
   });
   let deferred = null;
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e; $("installBox").hidden = false; });
   $("installBtn").onclick = async () => { if (deferred) { deferred.prompt(); deferred = null; $("installBox").hidden = true; } };
   window.addEventListener("appinstalled", () => ($("installBox").hidden = true));
+  wireSettings(); applyLook(); syncControls();
   renderKeys($("keyList"));
-  $("ver").textContent = APP_VERSION;
 }
 
 (async function init() {

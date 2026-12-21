@@ -53,7 +53,7 @@
       </div>
       <h3 class="sect">Each surah</h3>
       <div id="dlList" class="list"></div>
-      <p class="muted small ver">Version <span id="ver"></span> · <span id="dataInfo"></span></p>
+      <p class="muted small ver"><span id="dataInfo"></span></p>
     </section>
 
     <!-- COLOURS -->
@@ -63,6 +63,47 @@
         <p class="muted">Each colour shows a rule for reciting correctly. Tap a rule to hear what it means.</p>
       </div>
       <div id="keyList" class="list"></div>
+    </section>
+    <!-- SETTINGS -->
+    <section id="view-settings" class="view" hidden>
+      <h3 class="sect first">Playback</h3>
+      <div class="card sg">
+        <div class="srow stack"><div class="sl"><b>Listening mode</b><span>Sheikh + Child repeats after every verse. Sheikh only skips the children.</span></div>
+          <div class="seg2" id="sMode"><button data-v="child">Sheikh + Child</button><button data-v="sheikh">Sheikh only</button></div></div>
+        <div class="srow"><div class="sl"><b>Repeat each verse</b><span>How many times every verse plays before moving on.</span></div>
+          <select id="sRepeat" aria-label="Repeat each verse"><option value="1">1 time</option><option value="2">2 times</option><option value="3">3 times</option><option value="5">5 times</option><option value="10">10 times</option><option value="0">Forever</option></select></div>
+        <div class="srow"><div class="sl"><b>Speed</b><span>Slower is easier for little ones.</span></div>
+          <select id="sSpeed" aria-label="Speed"><option value="0.75">0.75×</option><option value="0.9">0.9×</option><option value="1">1× normal</option><option value="1.15">1.15×</option><option value="1.3">1.3×</option></select></div>
+        <div class="srow"><div class="sl"><b>Continue to next surah</b><span>Keeps going when a surah finishes.</span></div>
+          <label class="sw2"><input id="sAuto" type="checkbox"><i></i></label></div>
+        <div class="srow"><div class="sl"><b>Keep screen awake</b><span>Stops the screen from sleeping while it plays.</span></div>
+          <label class="sw2"><input id="sAwake" type="checkbox"><i></i></label></div>
+      </div>
+
+      <h3 class="sect">Reading</h3>
+      <div class="card sg">
+        <div class="srow stack"><div class="sl"><b>Text size</b><span>Size of the verses on the player.</span></div>
+          <div class="seg2" id="sSize"><button data-v="0">Normal</button><button data-v="1">Large</button><button data-v="2">Huge</button></div></div>
+        <div class="srow"><div class="sl"><b>Tajweed colours</b><span>Show the colour-coded rules on the verses.</span></div>
+          <label class="sw2"><input id="sColors" type="checkbox"><i></i></label></div>
+        <div class="srow"><div class="sl"><b>Tajweed colour guide</b><span>See what each colour means.</span></div>
+          <button id="sGuide" class="btn small ghost">Open</button></div>
+      </div>
+
+      <h3 class="sect">Storage and updates</h3>
+      <div class="card sg">
+        <div class="srow"><div class="sl"><b>Saved for offline</b><span id="sStore">Checking…</span></div>
+          <button id="sOffline" class="btn small ghost">Manage</button></div>
+        <div class="srow"><div class="sl"><b>Remove all downloads</b><span>Frees space on this device. You can download again any time.</span></div>
+          <button id="sClear" class="btn small danger">Remove</button></div>
+        <div class="srow"><div class="sl"><b>Forget where I stopped</b><span>Clears the "Continue" card on the home screen.</span></div>
+          <button id="sForget" class="btn small ghost">Clear</button></div>
+        <div class="srow"><div class="sl"><b>Check for a new version</b><span id="sVer"></span></div>
+          <button id="sUpdate" class="btn small ghost">Check</button></div>
+        <div class="srow"><div class="sl"><b>Reset all settings</b><span>Back to how it was when you first opened the app.</span></div>
+          <button id="sReset" class="btn small danger">Reset</button></div>
+      </div>
+      <p class="muted small ver"><span id="dataInfo2"></span></p>
     </section>
   </main>
 
@@ -109,9 +150,11 @@
     <button data-v="surahs" class="on"><span>📖</span>Surahs</button>
     <button data-v="downloads"><span>⬇️</span>Offline</button>
     <button data-v="colours"><span>🎨</span>Colours</button>
+    <button data-v="settings"><span>⚙️</span>Settings</button>
   </nav>
 </div>
 
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <audio id="audio" preload="auto"></audio>
 <script src="js/app.js"></script>
 </body>
